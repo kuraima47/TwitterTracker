@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TwitterTracker WS Tester</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar for the log */
+        .log-container::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .log-container::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+
+        .log-container::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 4px;
+        }
+
+        .log-container::-webkit-scrollbar-thumb:hover {
+            background: #6b7280;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-900 text-gray-100 font-sans min-h-screen p-6">
+
+    <div class="max-w-4xl mx-auto space-y-6">
+
+        <!-- Header -->
+        <header class="flex justify-between items-center border-b border-gray-700 pb-4">
+            <div>
+                <h1
+                    class="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                    WS Tester
+                </h1>
+                <p class="text-sm text-gray-400">TwitterTracker WebSocket Debugger</p>
+            </div>
+            <div id="connectionStatus"
+                class="px-3 py-1 rounded-full text-xs font-semibold bg-red-900 text-red-200 border border-red-700">
+                Disconnected
+            </div>
+        </header>
+
+        <!-- Connection Settings -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-gray-800 p-4 rounded-lg border border-gray-700 shadow-xl">
+                <h2 class="text-sm uppercase tracking-wider text-gray-500 mb-3 font-semibold">Connection</h2>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">WebSocket URL</label>
+                        <input type="text" id="wsUrl" value="ws://localhost:8080"
+                            class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 focus:outline-none transition-colors">
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="btnConnect"
+                            class="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-2 rounded text-sm font-medium transition-colors">
+                            Connect
+                        </button>
+                        <button id="btnDisconnect"
+                            class="flex-1 bg-gray-700 hover:bg-gray-600 text-gray-300 py-2 rounded text-sm font-medium transition-colors"
+                            disabled>
+                            Disconnect
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 p-4 rounded-lg border border-gray-700 shadow-xl">
+                <h2 class="text-sm uppercase tracking-wider text-gray-500 mb-3 font-semibold">Actions</h2>
+                <div class="space-y-3">
+                    <div class="flex gap-2">
+                        <input type="text" id="walletInput" value="0x123...abc" placeholder="Wallet Address"
+                            class="flex-1 bg-gray-900 border border-gray-600 rounded px-3 py-2 text-sm focus:border-purple-500 focus:outline-none transition-colors">
+                        <button id="btnLogin"
+                            class="px-4 bg-purple-600 hover:bg-purple-500 text-white rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            Login
+                        </button>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" id="handleInput" placeholder="ElonMusk, X, ..."
+                            class="flex-1 bg-gray-900 border border-gray-600 rounded px-3 py-2 text-sm focus:border-green-500 focus:outline-none transition-colors">
+                        <button id="btnSubscribe"
+                            class="px-4 bg-green-600 hover:bg-green-500 text-white rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            Sub
+                        </button>
+                    </div>
+                    <div>
+                        <button id="btnClearDB"
+                            class="w-full bg-red-600 hover:bg-red-500 text-white py-2 rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            ⚠️ Clear Database
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Manual Send -->
+        <div class="bg-gray-800 p-4 rounded-lg border border-gray-700 shadow-xl">
+            <h2 class="text-sm uppercase tracking-wider text-gray-500 mb-3 font-semibold">Manual Send</h2>
+            <div class="flex gap-2">
+                <textarea id="jsonInput" rows="1"
+                    class="flex-1 bg-gray-900 border border-gray-600 rounded px-3 py-2 text-sm font-mono focus:border-yellow-500 focus:outline-none transition-colors text-xs"
+                    placeholder='{"type": "ping"}'></textarea>
+                <button id="btnSend"
+                    class="px-6 bg-yellow-600 hover:bg-yellow-500 text-white rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    Send
+                </button>
+            </div>
+        </div>
+
+        <!-- Logs -->
+        <div class="bg-gray-800 rounded-lg border border-gray-700 shadow-xl overflow-hidden flex flex-col h-[500px]">
+            <div class="bg-gray-850 px-4 py-2 border-b border-gray-700 flex justify-between items-center">
+                <h2 class="text-sm uppercase tracking-wider text-gray-500 font-semibold">Traffic Log</h2>
+                <button id="btnClear" class="text-xs text-gray-400 hover:text-white transition-colors">Clear</button>
+            </div>
+            <div id="logContainer"
+                class="flex-1 overflow-y-auto p-4 font-mono text-xs space-y-2 log-container bg-gray-900">
+                <div class="text-gray-600 italic">Ready to connect...</div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Elements
+        const wsUrlInput = document.getElementById('wsUrl');
+        const btnConnect = document.getElementById('btnConnect');
+        const btnDisconnect = document.getElementById('btnDisconnect');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const logContainer = document.getElementById('logContainer');
+
+        const walletInput = document.getElementById('walletInput');
+        const btnLogin = document.getElementById('btnLogin');
+
+        const handleInput = document.getElementById('handleInput');
+        const btnSubscribe = document.getElementById('btnSubscribe');
+        const btnClearDB = document.getElementById('btnClearDB');
+
+        const jsonInput = document.getElementById('jsonInput');
+        const btnSend = document.getElementById('btnSend');
+        const btnClear = document.getElementById('btnClear');
+
+        let ws = null;
+
+        // Helper: Log to screen
+        function log(message, type = 'info') {
+            const div = document.createElement('div');
+            div.className = 'border-l-2 pl-2 text-xs font-mono break-all font-mono py-1 animate-fade-in';
+
+            const timestamp = new Date().toLocaleTimeString();
+            const prefix = `<span class="text-gray-500">[${timestamp}]</span>`;
+
+            if (type === 'sent') {
+                div.className += ' border-yellow-500 text-yellow-100 bg-yellow-900/10';
+                div.innerHTML = `${prefix} <span class="text-yellow-500 font-bold">📤 SENT:</span> ${message}`;
+            } else if (type === 'received') {
+                div.className += ' border-blue-500 text-blue-100 bg-blue-900/10';
+                div.innerHTML = `${prefix} <span class="text-blue-500 font-bold">📥 RECV:</span> ${message}`;
+            } else if (type === 'error') {
+                div.className += ' border-red-500 text-red-100 bg-red-900/10';
+                div.innerHTML = `${prefix} <span class="text-red-500 font-bold">❌ ERROR:</span> ${message}`;
+            } else if (type === 'success') {
+                div.className += ' border-green-500 text-green-100 bg-green-900/10';
+                div.innerHTML = `${prefix} <span class="text-green-500 font-bold">✅ INFO:</span> ${message}`;
+            } else {
+                div.className += ' border-gray-500 text-gray-300';
+                div.innerHTML = `${prefix} ${message}`;
+            }
+
+            logContainer.appendChild(div);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        // Helper: Update UI State
+        function updateState(isConnected) {
+            if (isConnected) {
+                connectionStatus.textContent = 'Connected';
+                connectionStatus.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-green-900 text-green-200 border border-green-700';
+
+                btnConnect.disabled = true;
+                btnConnect.classList.add('opacity-50', 'cursor-not-allowed');
+
+                btnDisconnect.disabled = false;
+                btnDisconnect.classList.remove('opacity-50', 'cursor-not-allowed');
+
+                btnLogin.disabled = false;
+                btnSubscribe.disabled = false;
+                btnClearDB.disabled = false;
+                btnSend.disabled = false;
+            } else {
+                connectionStatus.textContent = 'Disconnected';
+                connectionStatus.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-red-900 text-red-200 border border-red-700';
+
+                btnConnect.disabled = false;
+                btnConnect.classList.remove('opacity-50', 'cursor-not-allowed');
+
+                btnDisconnect.disabled = true;
+                btnDisconnect.classList.add('opacity-50', 'cursor-not-allowed');
+
+                btnLogin.disabled = true;
+                btnSubscribe.disabled = true;
+                btnClearDB.disabled = true;
+                btnSend.disabled = true;
+            }
+        }
+
+        // Connect
+        function connect() {
+            const url = wsUrlInput.value;
+            log(`Connecting to ${url}...`);
+
+            try {
+                ws = new WebSocket(url);
+
+                ws.onopen = () => {
+                    log('Connection established', 'success');
+                    updateState(true);
+                };
+
+                ws.onmessage = (event) => {
+                    log(event.data, 'received');
+                };
+
+                ws.onclose = () => {
+                    log('Connection closed', 'error');
+                    updateState(false);
+                    ws = null;
+                };
+
+                ws.onerror = (error) => {
+                    log('WebSocket error occurred', 'error');
+                    console.error(error);
+                };
+
+            } catch (e) {
+                log(e.message, 'error');
+            }
+        }
+
+        // Disconnect
+        function disconnect() {
+            if (ws) {
+                ws.close();
+            }
+        }
+
+        // Send Message
+        function send(data) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                const json = JSON.stringify(data);
+                ws.send(json);
+                log(json, 'sent');
+            } else {
+                log('Not connected', 'error');
+            }
+        }
+
+        // Event Listeners
+        btnConnect.addEventListener('click', connect);
+        btnDisconnect.addEventListener('click', disconnect);
+
+        btnLogin.addEventListener('click', () => {
+            const wallet = walletInput.value;
+            if (!wallet) return log('Wallet address required', 'error');
+            send({ type: 'login', wallet });
+        });
+
+        btnSubscribe.addEventListener('click', () => {
+            const handle = handleInput.value;
+            if (!handle) return log('Handle required', 'error');
+            // Handle comma separation
+            const handles = handle.split(',').map(h => h.trim()).filter(h => h.length > 0);
+            send({ type: 'subscribe', handles });
+        });
+
+        btnClearDB.addEventListener('click', () => {
+            if (confirm('Are you sure you want to clear the entire database?')) {
+                send({ type: 'clear_db' });
+            }
+        });
+
+        btnSend.addEventListener('click', () => {
+            try {
+                const data = JSON.parse(jsonInput.value);
+                send(data);
+            } catch (e) {
+                log('Invalid JSON', 'error');
+            }
+        });
+
+        btnClear.addEventListener('click', () => {
+            logContainer.innerHTML = '';
+        });
+
+        // Initial state
+        updateState(false);
+
+    </script>
+</body>
+
+</html>

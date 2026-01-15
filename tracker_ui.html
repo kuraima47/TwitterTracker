@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Twitter Alerts</title>
+    <style>
+        body {
+            background-color: #000000;
+            color: #d9d9d9;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+        }
+
+        .tweet-card {
+            background-color: #16181c;
+            /* Slightly lighter black/gray for card */
+            border: 1px solid #2f3336;
+            border-radius: 4px;
+            padding: 12px;
+            margin-bottom: 8px;
+            position: relative;
+        }
+
+        .tweet-header {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 4px;
+        }
+
+        .avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            margin-right: 12px;
+            object-fit: cover;
+        }
+
+        .user-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .name-row {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .display-name {
+            font-weight: 700;
+            color: #ffffff;
+            font-size: 15px;
+        }
+
+        .username {
+            color: #71767b;
+            font-size: 14px;
+        }
+
+        .time {
+            color: #71767b;
+            font-size: 14px;
+        }
+
+        .time::before {
+            content: "·";
+            margin: 0 4px;
+        }
+
+        .replying-to {
+            color: #71767b;
+            font-size: 13px;
+            margin-top: 2px;
+        }
+
+        .replying-to span {
+            color: #1d9bf0;
+        }
+
+        .content {
+            font-size: 15px;
+            line-height: 20px;
+            color: #ffffff;
+            margin-top: 4px;
+            margin-bottom: 10px;
+            margin-left: 52px;
+            /* Align with text, skipping avatar */
+            word-wrap: break-word;
+        }
+
+        .images-container {
+            margin-left: 52px;
+            margin-top: 10px;
+            display: grid;
+            gap: 2px;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .tweet-image {
+            width: 100%;
+            height: auto;
+            display: block;
+            border-radius: 12px;
+            border: 1px solid #2f3336;
+        }
+
+        .pinned-indicator {
+            display: flex;
+            align-items: center;
+            color: #71767b;
+            font-size: 12px;
+            font-weight: 700;
+            margin-left: 36px;
+            /* Approx alignment */
+            margin-bottom: 4px;
+        }
+
+        .pinned-icon {
+            width: 12px;
+            height: 12px;
+            fill: #71767b;
+            margin-right: 4px;
+        }
+
+        /* Controls */
+        .controls {
+            margin-bottom: 20px;
+            padding: 10px;
+            background: #16181c;
+            border: 1px solid #2f3336;
+            border-radius: 8px;
+        }
+
+        input,
+        button {
+            background: #000;
+            border: 1px solid #2f3336;
+            color: #fff;
+            padding: 8px;
+            border-radius: 4px;
+        }
+
+        button {
+            cursor: pointer;
+            background: #1d9bf0;
+            border: none;
+            font-weight: bold;
+        }
+
+        .retweet-header {
+            margin-left: 30px;
+            font-size: 13px;
+            color: #71767b;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <div class="controls">
+            <h3>Web3 Tracker</h3>
+            <input type="text" id="walletInput" placeholder="Enter Wallet Address for Prefs">
+            <button onclick="login()">Login</button>
+            <br><br>
+            <input type="text" id="handleInput" placeholder="Handle (e.g. elonmusk)">
+            <button onclick="subscribe()">Subscribe</button>
+            <button onclick="clearDb()" style="background-color: #f4212e;">Clear DB</button>
+            <div id="status" style="margin-top: 10px; font-size: 12px; color: #1d9bf0;"></div>
+            <div id="subs" style="margin-top: 5px; font-size: 12px; color: #aaa;"></div>
+        </div>
+
+        <div id="feed">
+            <!-- Tweets go here -->
+        </div>
+    </div>
+
+    <script>
+        const ws = new WebSocket("ws://localhost:8080");
+        let currentWallet = "";
+
+        ws.onopen = () => {
+            document.getElementById("status").innerText = "Connected";
+        };
+
+        ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            console.log("Msg:", msg);
+
+            if (msg.type === "new_tweet") {
+                addTweetToFeed(msg.tweet);
+            } else if (msg.type === "history") {
+                document.getElementById("feed").innerHTML = ""; // Clear feed on history load
+                msg.posts.forEach(post => addTweetToFeed(post));
+            } else if (msg.type === "notification") {
+                alert(msg.data.message);
+            }
+        };
+
+        function login() {
+            const wallet = document.getElementById("walletInput").value;
+            if (!wallet) return;
+            currentWallet = wallet;
+            ws.send(JSON.stringify({ type: "login", wallet: wallet }));
+        }
+
+        function subscribe() {
+            const handle = document.getElementById("handleInput").value;
+            if (!handle) return;
+            ws.send(JSON.stringify({ type: "subscribe", handles: [handle] }));
+
+            // Optimistic UI update for subs list
+            const subsDiv = document.getElementById("subs");
+            subsDiv.innerText += (subsDiv.innerText ? ", " : "Subscribed: ") + handle;
+        }
+
+        function clearDb() {
+            if (confirm("Are you sure you want to clear the database?")) {
+                ws.send(JSON.stringify({ type: "clear_db" }));
+                document.getElementById("feed").innerHTML = "";
+            }
+        }
+
+        function timeAgo(ms) {
+            const seconds = Math.floor((Date.now() - ms) / 1000);
+            if (seconds < 60) return seconds + "s";
+            const minutes = Math.floor(seconds / 60);
+            if (minutes < 60) return minutes + "m";
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return hours + "h";
+            return Math.floor(hours / 24) + "d";
+        }
+
+        function addTweetToFeed(tweet) {
+            const feed = document.getElementById("feed");
+
+            const div = document.createElement("div");
+            div.className = "tweet-card";
+
+            // pinned?
+            let pinnedHTML = "";
+            if (tweet.post_pinned) {
+                pinnedHTML = `
+                <div class="pinned-indicator">
+                     <svg class="pinned-icon" viewBox="0 0 24 24"><path d="M16 4.5C16 3.119 14.881 2 13.5 2h-3C9.119 2 8 3.119 8 4.5V11H6v2h2v7.5l2 2V13h4v-2h-2V4.5z"></path></svg>
+                     Pinned
+                </div>
+            `;
+            }
+
+            // Retweet?
+            let retweetHTML = "";
+            if (tweet.retweet && tweet.retweet_handle) {
+                retweetHTML = `
+                 <div class="retweet-header">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="#71767b"><path d="M4.5 3.75C4.5 2.50736 5.50736 1.5 6.75 1.5H19.25C20.4926 1.5 21.5 2.50736 21.5 3.75V17.25C21.5 18.4926 20.4926 19.5 19.25 19.5H6.75C5.50736 19.5 4.5 18.4926 4.5 17.25V3.75Z"></path></svg>
+                    <span>${tweet.handle} Retweeted</span>
+                 </div>
+            `;
+            }
+
+            // Reply?
+            let isReplyHTML = "";
+            if (tweet.is_reply) {
+                isReplyHTML = `<span style="color: #71767b; font-size: 13px; margin-left: 4px;">↩ Replying</span>`;
+            }
+
+            // Logic for display name/avatar
+            // If it's a retweet, we actually want to show the ORIGINAL author if possible. 
+            // But our DB stores `handle` as the tracked user. `retweet_handle` is the original.
+            // We probably don't have the original avatar unless we scraped it specifically.
+            // For now, let's use the tracked user's info or the scraper's `user_avatar` field which SHOULD correspond to the tweet author.
+
+            // If the scraper worked correctly:
+            // `user_avatar` fetched from the post itself should be the AUTHOR's avatar.
+
+            let displayHandle = tweet.retweet && tweet.retweet_handle ? tweet.retweet_handle : tweet.handle;
+            let avatarSrc = tweet.user_avatar || "https://abs.twimg.com/sticky/default_profile_images/default_profile_400x400.png";
+
+            // Reply logic (if content starts with @)
+            let replyHTML = "";
+            // Simple heuristic
+            if (tweet.post_content.startsWith("@")) {
+                const mentions = tweet.post_content.match(/@\w+/g);
+                if (mentions && mentions.length > 0) {
+                    replyHTML = `<div class="replying-to">Replying to <span>${mentions[0]}</span></div>`;
+                }
+            }
+
+            // Images
+            let imagesHTML = "";
+            let images = [];
+            if (typeof tweet.post_images === 'string') {
+                try { images = JSON.parse(tweet.post_images); } catch (e) { }
+            } else if (Array.isArray(tweet.post_images)) {
+                images = tweet.post_images;
+            }
+
+            if (images && images.length > 0) {
+                imagesHTML = `<div class="images-container" style="grid-template-columns: ${images.length > 1 ? '1fr 1fr' : '1fr'};">`;
+                images.forEach(img => {
+                    imagesHTML += `<img src="${img}" class="tweet-image">`;
+                });
+                imagesHTML += `</div>`;
+            }
+
+            div.innerHTML = `
+            ${retweetHTML}
+            ${pinnedHTML}
+            <div class="tweet-header">
+                <img src="${avatarSrc}" class="avatar">
+                <div class="user-info">
+                    <div class="name-row">
+                        <span class="display-name">${displayHandle}</span>
+                        <span class="username">@${displayHandle}</span>
+                        <span class="time">${timeAgo(tweet.created)}</span>
+                        ${isReplyHTML}
+                    </div>
+                    ${replyHTML}
+                </div>
+            </div>
+            <div class="content">${tweet.post_content}</div>
+            ${imagesHTML}
+        `;
+
+            // Prepend to feed
+            feed.insertBefore(div, feed.firstChild);
+        }
+    </script>
+
+</body>
+
+</html>
