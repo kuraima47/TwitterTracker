@@ -138,10 +138,12 @@ export const removeUserPreference = async (wallet: string, handle: string): Prom
 
 export async function createPostsTable(database: any): Promise<boolean> {
   try {
+    // Note: post_id changed to TEXT to support Farcaster hashes.
+    // Platform column added.
     await database.exec(`
         CREATE TABLE IF NOT EXISTS posts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            post_id INTEGER NOT NULL UNIQUE,
+            post_id TEXT NOT NULL UNIQUE,  
             post_content STRING,
             post_images TEXT,
             post_pinned INTEGER DEFAULT 0,
@@ -152,26 +154,40 @@ export async function createPostsTable(database: any): Promise<boolean> {
             created INTEGER NOT NULL,
             broadcasted INTEGER DEFAULT 0,
             user_avatar STRING,
-            is_reply INTEGER DEFAULT 0
+            is_reply INTEGER DEFAULT 0,
+            platform TEXT DEFAULT 'twitter'
         );
       `);
 
     // Migration detection
+    // 1. Add post_images
     try {
       await database.exec(`ALTER TABLE posts ADD COLUMN post_images TEXT;`);
     } catch (e: any) { }
 
+    // 2. Add broadcasted
     try {
       await database.exec(`ALTER TABLE posts ADD COLUMN broadcasted INTEGER DEFAULT 0;`);
     } catch (e: any) { }
 
+    // 3. Add user_avatar
     try {
       await database.exec(`ALTER TABLE posts ADD COLUMN user_avatar STRING;`);
     } catch (e: any) { }
 
+    // 4. Add is_reply
     try {
       await database.exec(`ALTER TABLE posts ADD COLUMN is_reply INTEGER DEFAULT 0;`);
     } catch (e: any) { }
+
+    // 5. Add platform
+    try {
+      await database.exec(`ALTER TABLE posts ADD COLUMN platform TEXT DEFAULT 'twitter';`);
+    } catch (e: any) { }
+
+    // Note: Changing post_id from INTEGER to TEXT in SQLite does not require a strict migration because SQLite acts as "Manifest Typing" essentially.
+    // However, for strictness, we assume existing Integer IDs work fine as Text queries.
+    // If strict mode was on, we would need to rebuild the table. For now, we assume simple SQLite usage.
 
     return true;
   } catch (error: any) {
@@ -180,7 +196,7 @@ export async function createPostsTable(database: any): Promise<boolean> {
   }
 }
 
-export async function selectPostExistsByPostId(postId: number): Promise<any[]> {
+export async function selectPostExistsByPostId(postId: string): Promise<any[]> {
   try {
     const db = await open({
       filename: config.db.db_name_tracker_tweets,
@@ -220,14 +236,14 @@ export async function insertNewPost(newPost: InsertNewPostDetails): Promise<bool
     }
 
     if (postsTableExists) {
-      const { post_id, post_content, post_images, post_pinned, handle, retweet, retweet_handle, crypto_related, created, broadcasted, user_avatar, is_reply } = newPost;
+      const { post_id, post_content, post_images, post_pinned, handle, retweet, retweet_handle, crypto_related, created, broadcasted, user_avatar, is_reply, platform } = newPost;
 
       await db.run(
         `
-      INSERT INTO posts (post_id, post_content, post_images, post_pinned, handle, retweet, retweet_handle, crypto_related, created, broadcasted, user_avatar, is_reply)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      INSERT INTO posts (post_id, post_content, post_images, post_pinned, handle, retweet, retweet_handle, crypto_related, created, broadcasted, user_avatar, is_reply, platform)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     `,
-        [post_id, post_content, JSON.stringify(post_images || []), post_pinned, handle, retweet, retweet_handle, crypto_related, created, broadcasted, user_avatar || "", is_reply || 0]
+        [post_id, post_content, JSON.stringify(post_images || []), post_pinned, handle, retweet, retweet_handle, crypto_related, created, broadcasted, user_avatar || "", is_reply || 0, platform || 'twitter']
       );
 
       await db.close();

@@ -252,6 +252,14 @@
             const div = document.createElement("div");
             div.className = "tweet-card";
 
+            // Platform badge
+            let platformBadge = "";
+            if (tweet.platform === "farcaster") {
+                platformBadge = `<span style="background: #855DCD; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; margin-right: 5px;">Farcaster</span>`;
+            } else {
+                platformBadge = `<span style="background: #1d9bf0; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; margin-right: 5px;">Twitter</span>`;
+            }
+
             // pinned?
             let pinnedHTML = "";
             if (tweet.post_pinned) {
@@ -265,11 +273,12 @@
 
             // Retweet?
             let retweetHTML = "";
-            if (tweet.retweet && tweet.retweet_handle) {
+            if (tweet.retweet) {
+                const rtHandle = tweet.retweet_handle || "Recast";
                 retweetHTML = `
                  <div class="retweet-header">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="#71767b"><path d="M4.5 3.75C4.5 2.50736 5.50736 1.5 6.75 1.5H19.25C20.4926 1.5 21.5 2.50736 21.5 3.75V17.25C21.5 18.4926 20.4926 19.5 19.25 19.5H6.75C5.50736 19.5 4.5 18.4926 4.5 17.25V3.75Z"></path></svg>
-                    <span>${tweet.handle} Retweeted</span>
+                    <span>${rtHandle} ${tweet.platform === 'farcaster' ? 'Recasted' : 'Retweeted'}</span>
                  </div>
             `;
             }
@@ -280,17 +289,8 @@
                 isReplyHTML = `<span style="color: #71767b; font-size: 13px; margin-left: 4px;">↩ Replying</span>`;
             }
 
-            // Logic for display name/avatar
-            // If it's a retweet, we actually want to show the ORIGINAL author if possible. 
-            // But our DB stores `handle` as the tracked user. `retweet_handle` is the original.
-            // We probably don't have the original avatar unless we scraped it specifically.
-            // For now, let's use the tracked user's info or the scraper's `user_avatar` field which SHOULD correspond to the tweet author.
-
-            // If the scraper worked correctly:
-            // `user_avatar` fetched from the post itself should be the AUTHOR's avatar.
-
             let displayHandle = tweet.retweet && tweet.retweet_handle ? tweet.retweet_handle : tweet.handle;
-            let avatarSrc = tweet.user_avatar || "https://abs.twimg.com/sticky/default_profile_images/default_profile_400x400.png";
+            let avatarSrc = tweet.user_avatar || (tweet.platform === 'farcaster' ? "https://warpcast.com/avatar.png" : "https://abs.twimg.com/sticky/default_profile_images/default_profile_400x400.png");
 
             // Reply logic (if content starts with @)
             let replyHTML = "";
@@ -326,6 +326,7 @@
                 <img src="${avatarSrc}" class="avatar">
                 <div class="user-info">
                     <div class="name-row">
+                        ${platformBadge}
                         <span class="display-name">${displayHandle}</span>
                         <span class="username">@${displayHandle}</span>
                         <span class="time">${timeAgo(tweet.created)}</span>
